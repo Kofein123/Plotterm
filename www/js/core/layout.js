@@ -447,12 +447,35 @@ export function layoutText(inp) {
         const baseline = baselines[sl];
         const lineNo = sl + 1;
         // дрейф строки
-        const amp = 0.25 * live;
+        const amp = 0.45 * live;
         const phase = r.next() * Math.PI * 2;
         const lambda = r.range(60, 130);
-        const tilt = r.sym() * 0.004 * live;
-        const drift = (u) => amp * Math.sin(((u - x0) / lambda) * Math.PI * 2 + phase) + tilt * (u - x0);
-        let x = x0;
+        const tilt = r.sym() * 0.022 * live;
+        // вся строка садится чуть выше или ниже линейки и целиком немного крупнее или мельче
+        const lineDy = r.sym() * 0.55 * live;
+        const lineScale = 1 + r.sym() * 0.05 * live;
+        const drift = (u) => lineDy + amp * Math.sin(((u - x0) / lambda) * Math.PI * 2 + phase) + tilt * (u - x0);
+        // рука «плывёт»: от слова к слову чуть меняются наклон, размер и высота букв,
+        // иначе страница выглядит набранной шрифтом, а не написанной
+        const wander = (prev, center, amp) => prev + ((center + r.sym() * amp - prev) * 0.55);
+        let mood = { slant: r.sym() * 0.26 * live, scale: lineScale, dy: r.sym() * 0.9 * live };
+        const nextMood = () => {
+            mood = {
+                slant: wander(mood.slant, 0, 0.26 * live),
+                scale: wander(mood.scale, lineScale, 0.09 * live),
+                dy: wander(mood.dy, 0, 0.9 * live),
+            };
+        };
+        // строки начинаются не по линейке
+        let x = x0 + Math.abs(r.sym()) * 1.2 * live;
+        // межбуквенное расстояние гуляет, но накопленный сдвиг держим в пределах 1 мм,
+        // иначе строка уедет за поле
+        let advSum = 0;
+        const adv = () => {
+            const d = Math.max(-1 - advSum, Math.min(1 - advSum, r.sym() * 0.22 * live));
+            advSum += d;
+            return d;
+        };
         let ulStart = null;
         const ulY = baseline + Math.max(descMm * 0.35, 0.5);
         const flushUnderline = (xEnd) => {
@@ -468,6 +491,7 @@ export function layoutText(inp) {
             ulStart = null;
         };
         words.forEach((w, wi) => {
+            nextMood();
             // связное письмо: копим один непрерывный штрих на слово
             let run = [];
             let joints = [];
@@ -495,7 +519,7 @@ export function layoutText(inp) {
                     x += c.w;
                     continue;
                 }
-                const out = renderChar(c, x, baseline, drift, r);
+                const out = renderChar(c, x, baseline, drift, r, 1, mood);
                 if (trace && out.strokes.length)
                     trace.glyphs.push({ ch: c.item.ch, page: pg.index, strokes: out.strokes });
                 const joinable = cursive && out.aIn !== null && out.aOut !== null && !c.item.script;
@@ -531,14 +555,14 @@ export function layoutText(inp) {
                     for (const st of out.strokes)
                         pg.strokes.push({ pts: st, line: lineNo });
                 }
-                x += c.w;
+                x += c.w + adv();
             }
             flushRun();
             if (wi < words.length - 1) {
                 const nextUl = words[wi + 1][0]?.item.underline;
                 if (!nextUl)
                     flushUnderline(x - letterGap);
-                x += gap * (1 + r.sym() * 0.12 * live);
+                x += gap * (1 + r.sym() * 0.3 * live);
             }
         });
         flushUnderline(x - letterGap);
@@ -603,7 +627,7 @@ export function layoutText(inp) {
         }
         return out;
     }
-    function renderChar(c, x, baseline, drift, rr, extra = 1) {
+    function renderChar(c, x, baseline, drift, rr, extra = 1, mood = { slant: 0, scale: 1, dy: 0 }) {
         const first = resolveGlyph(font, c.item.ch);
         let variant = 0;
         if (first.variants > 1) {
@@ -613,10 +637,10 @@ export function layoutText(inp) {
             lastVariant.set(c.item.ch, variant);
         }
         const g = variant ? resolveGlyph(font, c.item.ch, variant) : first;
-        const sc = (c.item.script ? SCRIPT_SCALE : 1) * (1 + rr.sym() * 0.05 * live) * extra;
-        const rot = ((rr.sym() * 3 * Math.PI) / 180) * live;
-        const dx = rr.sym() * 0.3 * live;
-        const dy = rr.sym() * 0.15 * live;
+        const sc = (c.item.script ? SCRIPT_SCALE : 1) * (1 + rr.sym() * 0.1 * live) * mood.scale * extra;
+        const rot = ((rr.sym() * 5 * Math.PI) / 180) * live;
+        const dx = rr.sym() * 0.45 * live;
+        const dy = rr.sym() * 0.4 * live + mood.dy;
         const scriptDy = (c.item.script === 1 ? typo.xHeight * 0.55 : c.item.script === -1 ? -typo.xHeight * 0.3 : 0) * extra;
         const k = g.k * s * sc;
         const cx = (g.glyph.w * k) / 2;
@@ -630,7 +654,7 @@ export function layoutText(inp) {
             const Y2 = X * sin + Y * cos;
             X = X2 + cx;
             Y = Y2 + cy;
-            X += Y * slantK;
+            X += Y * (slantK + mood.slant);
             const u = x + X + dx;
             return [u, baseline + drift(u) - (Y + scriptDy) + dy];
         };
