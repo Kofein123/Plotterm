@@ -106,13 +106,28 @@ export function drawingBox() {
   };
 }
 
-/** Рисунок (доли ширины) → штрихи в мм, вписанные в поля листа, по центру сверху. */
+/**
+ * Рисунок (доли ширины) → штрихи в мм, растянутые на всё место под рисунок, по центру.
+ * Считаем по самим линиям, а не по размеру файла: у картинки обычно есть пустые поля,
+ * и по ним рисунок выходил заметно мельче, чем мог бы.
+ */
 function placeDrawing(d: VectorDrawing) {
   const b = drawingBox();
-  const fit = Math.min(b.maxW, b.maxH / Math.max(0.01, d.aspect));
-  const k = fit * (picSize.peek() / 100);
-  const left = b.left + (b.maxW - k) / 2;
-  return d.paths.map((pts) => ({ pts: pts.map((v, i) => (i % 2 === 0 ? left + v * k : b.top + v * k)), line: 0 }));
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of d.paths)
+    for (let i = 0; i < p.length; i += 2) {
+      x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]);
+      y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]);
+    }
+  if (!Number.isFinite(x0)) return [];
+  const dw = Math.max(1e-4, x1 - x0), dh = Math.max(1e-4, y1 - y0);
+  const k = Math.min(b.maxW / dw, b.maxH / dh) * (picSize.peek() / 100);
+  const left = b.left + (b.maxW - dw * k) / 2;
+  const top = b.top + (b.maxH - dh * k) / 2;
+  return d.paths.map((pts) => ({
+    pts: pts.map((v, i) => (i % 2 === 0 ? left + (v - x0) * k : top + (v - y0) * k)),
+    line: 0,
+  }));
 }
 
 function showPicture() {
