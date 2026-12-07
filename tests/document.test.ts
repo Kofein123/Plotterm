@@ -238,3 +238,21 @@ test('распознанный текст: строки абзаца склеи�
   const ind = tidyOcr([L('первый абзац без точки', 0), L('второй абзац', 12, 30)]);
   assert.equal(ind, 'первый абзац без точки\n\nвторой абзац\n');
 });
+
+test('чертёж: чуть наклонённая длинная линия выпрямляется в ровную горизонталь', () => {
+  const W = 400, H = 120;
+  const data = new Uint8Array(W * H).fill(255);
+  // линия от (20, 54) до (380, 60): наклон ~1°, для чертежа это должна быть горизонталь
+  for (let x = 20; x < 380; x++) {
+    const y = Math.round(54 + ((x - 20) * 6) / 360);
+    for (const d of [0, 1, 2]) data[(y + d) * W + x] = 0;
+  }
+  const spread = (mode: 'lines' | 'draft') => {
+    const long = vectorize({ w: W, h: H, data }, { mode }).paths
+      .map((p) => { const ys: number[] = []; for (let i = 1; i < p.length; i += 2) ys.push(p[i] * W); return ys; })
+      .sort((a, b) => b.length - a.length)[0];
+    return Math.max(...long) - Math.min(...long);
+  };
+  assert.ok(spread('lines') > 3, 'обычный режим повторяет наклон');
+  assert.ok(spread('draft') < 1.5, 'в режиме «Чертёж» линия ровная');
+});

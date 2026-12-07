@@ -24,7 +24,7 @@ export interface VectorizeOptions {
   mode?: VectorMode;
 }
 
-export type VectorMode = 'auto' | 'lines' | 'outline';
+export type VectorMode = 'auto' | 'lines' | 'outline' | 'draft';
 
 /** во сколько раз максимум увеличиваем мелкую картинку перед скелетом */
 const UPSCALE_MAX = 3;
@@ -266,6 +266,27 @@ export function defaultSize(g: Gray): number {
   return isCleanImage(g) ? Math.min(2000, Math.max(900, long)) : 1200;
 }
 
+/**
+ * Чертёж: длинные отрезки, почти горизонтальные или вертикальные, выпрямляем до точной линии.
+ * Короткие звенья — это подписи и засечки, их не трогаем, иначе буквы развалятся.
+ */
+function straighten(p: number[], W: number): number[] {
+  const minSeg = W * 0.02;
+  const snap = (Math.PI / 180) * 7;
+  const out = p.slice();
+  for (let i = 0; i + 3 < out.length; i += 2) {
+    const x0 = out[i], y0 = out[i + 1], x1 = out[i + 2], y1 = out[i + 3];
+    const dx = x1 - x0, dy = y1 - y0;
+    if (Math.hypot(dx, dy) < minSeg) continue;
+    const a = Math.atan2(dy, dx);
+    const toH = Math.min(Math.abs(a), Math.abs(Math.abs(a) - Math.PI));
+    const toV = Math.abs(Math.abs(a) - Math.PI / 2);
+    if (toH < snap) { const y = (y0 + y1) / 2; out[i + 1] = y; out[i + 3] = y; }
+    else if (toV < snap) { const x = (x0 + x1) / 2; out[i] = x; out[i + 2] = x; }
+  }
+  return out;
+}
+
 export function vectorize(g: Gray, opts: VectorizeOptions = {}): VectorDrawing {
   const img = resize(g, opts.size ?? defaultSize(g));
   const { w: W, h: H } = img;
@@ -282,7 +303,7 @@ export function vectorize(g: Gray, opts: VectorizeOptions = {}): VectorDrawing {
   const strokeW = weightedMedian(area, sk);
   removeSpecks(bin, W, H, Math.max(4, Math.round(strokeW * strokeW)));
   const mode = opts.mode ?? 'lines';
-  if (mode === 'lines') bin.set(skel);
+  if (mode === 'lines' || mode === 'draft') bin.set(skel);
   else {
     // скелет — для тонких пятен, контур — для толстых (средняя линия залитого круга — это точка, а не круг)
     const thick = Math.max(5, strokeW * 4);
@@ -302,7 +323,7 @@ export function vectorize(g: Gray, opts: VectorizeOptions = {}): VectorDrawing {
   const paths: number[][] = [];
   for (const p of raw) {
     if (p.length < 4 || length(p) < minLen) continue;
-    const s = simplify(smooth(p), 0.6);
+    const s = mode === 'draft' ? straighten(simplify(smooth(p), Math.max(0.8, strokeW * 0.6)), W) : simplify(smooth(p), 0.6);
     const out: number[] = new Array(s.length);
     for (let i = 0; i < s.length; i += 2) {
       out[i] = Math.round((s[i] / W) * 10000) / 10000;

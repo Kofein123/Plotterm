@@ -87,13 +87,32 @@ const picMode = signal<VectorMode>('auto');
 /** последняя загруженная картинка — чтобы пересчитать её при смене режима без повторного выбора файла */
 let lastPic: { name: string; g: Gray } | null = null;
 
+const picSize = signal(100);
+
+/**
+ * Место под рисунок: поля листа, но не дальше откалиброванного края тетради.
+ * Без этого рисунок строился по настройкам бумаги и у края, измеренного калибровкой, уезжал за лист.
+ */
+export function drawingBox() {
+  const p = app.paper.peek();
+  const f = app.frame.peek();
+  const sheetW = f.ready && f.width > 20 ? Math.min(p.width, f.width) : p.width;
+  const sheetH = f.ready && f.height > 20 ? Math.min(p.height, f.height) : p.height;
+  return {
+    left: p.marginLeft,
+    top: p.marginTop,
+    maxW: Math.max(5, sheetW - p.marginLeft - p.marginRight),
+    maxH: Math.max(5, sheetH - p.marginTop - p.marginBottom),
+  };
+}
+
 /** Рисунок (доли ширины) → штрихи в мм, вписанные в поля листа, по центру сверху. */
 function placeDrawing(d: VectorDrawing) {
-  const p = app.paper.peek();
-  const maxW = p.width - p.marginLeft - p.marginRight, maxH = p.height - p.marginTop - p.marginBottom;
-  const k = Math.min(maxW, maxH / Math.max(0.01, d.aspect));
-  const left = p.marginLeft + (maxW - k) / 2;
-  return d.paths.map((pts) => ({ pts: pts.map((v, i) => (i % 2 === 0 ? left + v * k : p.marginTop + v * k)), line: 0 }));
+  const b = drawingBox();
+  const fit = Math.min(b.maxW, b.maxH / Math.max(0.01, d.aspect));
+  const k = fit * (picSize.peek() / 100);
+  const left = b.left + (b.maxW - k) / 2;
+  return d.paths.map((pts) => ({ pts: pts.map((v, i) => (i % 2 === 0 ? left + v * k : b.top + v * k)), line: 0 }));
 }
 
 function showPicture() {
@@ -122,10 +141,10 @@ export async function importSvg() {
   const f = await pickFile('.svg,image/svg+xml');
   if (!f) return;
   try {
-    const p = app.paper.peek();
+    const b = drawingBox();
     const strokes = svgToStrokes(await f.text(), {
-      width: 0, left: p.marginLeft, top: p.marginTop,
-      maxWidth: p.width - p.marginLeft - p.marginRight, maxHeight: p.height - p.marginTop - p.marginBottom,
+      width: 0, left: b.left, top: b.top,
+      maxWidth: b.maxW * (picSize.peek() / 100), maxHeight: b.maxH * (picSize.peek() / 100),
     });
     if (!strokes.length) return toast('В SVG не нашлось линий.', 'warn');
     app.source.value = { kind: 'drawing', name: f.name, strokes };
@@ -287,10 +306,24 @@ export function TextTab() {
               { value: 'auto', label: 'Авто' },
               { value: 'lines', label: 'Линиями' },
               { value: 'outline', label: 'Контуром' },
+              { value: 'draft', label: 'Чертёж' },
             ]}
           />
         </div>
-        <div class="muted small">«Линиями» — для схем и рисунков линией, «Контуром» — для залитых силуэтов и жирных букв, «Авто» решает для каждого пятна. Конвертировать в SVG заранее не нужно.</div>
+        <div class="row gap wrap">
+          <span class="small muted">Размер на листе:</span>
+          <Segmented
+            value={() => String(picSize.value)}
+            onChange={(v) => { picSize.value = Number(v); if (lastPic && app.source.peek().kind === 'drawing') showPicture(); }}
+            options={[
+              { value: '100', label: 'Во всё поле' },
+              { value: '75', label: '¾' },
+              { value: '50', label: '½' },
+              { value: '35', label: '⅓' },
+            ]}
+          />
+        </div>
+        <div class="muted small">«Чертёж» — для чертежей и схем: длинные линии выпрямляются, горизонтали и вертикали становятся ровными. «Линиями» — для рисунков линией, «Контуром» — для залитых силуэтов и жирных букв, «Авто» решает для каждого пятна. Размер считается от полей листа и от края, который вы задали калибровкой. Конвертировать в SVG заранее не нужно.</div>
       </Section>
     </div>
   );
