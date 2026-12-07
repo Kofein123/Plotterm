@@ -283,10 +283,12 @@ export function buildPlan(inp: PlanInput): Plan {
     tStroke += 2 * (vDraw / a);
     t += tStroke;
     tDraw += tStroke;
-    // подъём: низкий, если следующий штрих близко и в той же строке
+    // подъём: низкий, если следующий штрих близко и в той же строке текста.
+    // В рисунке (line 0) штрихи идут вплотную друг к другу, и низкий подъём превращался
+    // в сплошную линию по всему чертежу — там ручка поднимается полностью.
     const next = joined[si + 1];
     const ex = s.pts[s.pts.length - 2], ey = s.pts[s.pts.length - 1];
-    const short = useHop && !inp.dryRun && next && next.line === s.line && Math.hypot(next.pts[0] - ex, next.pts[1] - ey) <= pen.hopDistance;
+    const short = useHop && !inp.dryRun && next && s.line > 0 && next.line === s.line && Math.hypot(next.pts[0] - ex, next.pts[1] - ey) <= pen.hopDistance;
     const liftTo = short ? hop : z.up;
     emit(`G0 Z${fmt(liftTo)}`, si);
     const tu = inp.dryRun ? 0 : zMove(liftTo - curZ, zRate);
