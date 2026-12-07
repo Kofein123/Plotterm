@@ -153,6 +153,8 @@ export interface PenSettings {
   hopDistance: number;
   /** версия настроек низкого подъёма (2 — по умолчанию 2 мм) */
   hopV?: number;
+  /** низкий подъём и в рисунках: быстрее, но ручка на пружине может тянуть линию между штрихами */
+  hopInPictures?: boolean;
 }
 
 export interface SpeedSettings {

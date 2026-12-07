@@ -253,13 +253,15 @@ test('рисунок: между штрихами ручка поднимает�
     { pts: [10, 10, 30, 10], line },
     { pts: [32, 10, 50, 10], line },
   ];
-  const zs = (line: number) =>
+  const zs = (line: number, hopInPictures = false) =>
     buildPlan({
       strokes: near(line), pageW: 210, pageH: 297, rotate180: false, frame: sheetFrame(calib), calib: { ...calib, upZ: 6 },
-      pen: { ...pen, hopLift: 2, hopDistance: 6 }, speed: { ...speed, joinTolerance: 0 },
+      pen: { ...pen, hopLift: 2, hopDistance: 6, hopInPictures }, speed: { ...speed, joinTolerance: 0 },
       limits: DEFAULT_LIMITS, dryRun: false, reorder: false, title: 't',
     }).gcode.filter((l) => /^G0 Z/.test(l));
   // в строке текста низкий подъём экономит время, в рисунке он тянул линию между штрихами
   assert.ok(zs(1).includes('G0 Z2'), 'в строке текста низкий подъём остаётся');
   assert.equal(zs(0).filter((l) => l === 'G0 Z2').length, 0, 'в рисунке только полный подъём');
+  // кому важнее скорость — переключатель «Низкий подъём и в рисунках»
+  assert.ok(zs(0, true).includes('G0 Z2'), 'с переключателем низкий подъём работает и в рисунке');
 });
