@@ -95,6 +95,7 @@ export function PenTab() {
         <Field label="Короткий переезд — до">
           <NumInput value={bind(pen, 'hopDistance').get} onChange={bind(pen, 'hopDistance').set} min={0} max={50} step={1} unit="мм" />
         </Field>
+        <Toggle value={bind(pen, 'hopInPictures').get} onChange={bind(pen, 'hopInPictures').set} label="Низкий подъём и в рисунках" hint="Рисунок печатается заметно быстрее, но штрихи в нём идут вплотную, и ручка на пружине может протянуть линию между ними" />
         <Toggle value={bind(pen, 'zDownRapid').get} onChange={bind(pen, 'zDownRapid').set} label="Опускать ручку на полной скорости (G0)" hint="Быстрее, но ручка сильнее стукает; на пружине обычно нормально" />
         {() => {
           const m = app.machine;

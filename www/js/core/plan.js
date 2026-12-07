@@ -249,7 +249,7 @@ export function buildPlan(inp) {
         // в сплошную линию по всему чертежу — там ручка поднимается полностью.
         const next = joined[si + 1];
         const ex = s.pts[s.pts.length - 2], ey = s.pts[s.pts.length - 1];
-        const short = useHop && !inp.dryRun && next && s.line > 0 && next.line === s.line && Math.hypot(next.pts[0] - ex, next.pts[1] - ey) <= pen.hopDistance;
+        const short = useHop && !inp.dryRun && next && (s.line > 0 || pen.hopInPictures) && next.line === s.line && Math.hypot(next.pts[0] - ex, next.pts[1] - ey) <= pen.hopDistance;
         const liftTo = short ? hop : z.up;
         emit(`G0 Z${fmt(liftTo)}`, si);
         const tu = inp.dryRun ? 0 : zMove(liftTo - curZ, zRate);
